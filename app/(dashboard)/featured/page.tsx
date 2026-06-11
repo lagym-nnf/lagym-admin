@@ -292,7 +292,7 @@ function FeaturedDialog({
     try {
       const selectedContent = contentOptions?.find((c) => c.id === formData.content_id);
 
-      const { error } = await supabase.from("featured_content").insert({
+      const { error } = await (supabase.from("featured_content") as any).insert({
         content_type: formData.content_type,
         content_id: formData.content_id,
         title: formData.title || selectedContent?.title || null,

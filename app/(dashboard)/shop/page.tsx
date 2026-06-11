@@ -272,10 +272,10 @@ function ProductDialog({
       };
 
       if (product) {
-        const { error } = await supabase.from("shop_products").update(payload).eq("id", product.id);
+        const { error } = await (supabase.from("shop_products") as any).update(payload).eq("id", product.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("shop_products").insert(payload);
+        const { error } = await (supabase.from("shop_products") as any).insert(payload);
         if (error) throw error;
       }
       onSuccess();

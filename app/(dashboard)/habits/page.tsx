@@ -54,7 +54,7 @@ export default function HabitsPage() {
 
   const toggleActiveMutation = useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase.from("habit_configs").update({ is_active }).eq("id", id);
+      const { error } = await (supabase.from("habit_configs") as any).update({ is_active }).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -221,10 +221,10 @@ function HabitDialog({
 
     try {
       if (habit) {
-        const { error } = await supabase.from("habit_configs").update(formData).eq("id", habit.id);
+        const { error } = await (supabase.from("habit_configs") as any).update(formData).eq("id", habit.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("habit_configs").insert(formData);
+        const { error } = await (supabase.from("habit_configs") as any).insert(formData);
         if (error) throw error;
       }
       onSuccess();

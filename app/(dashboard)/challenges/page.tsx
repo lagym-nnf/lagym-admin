@@ -379,8 +379,8 @@ function ChallengeDialog({
     try {
       if (challenge) {
         // Update
-        const { error } = await supabase
-          .from("daily_challenges")
+        const { error } = await (supabase
+          .from("daily_challenges") as any)
           .update({
             ...formData,
             scheduled_date: formData.scheduled_date || null,
@@ -390,7 +390,7 @@ function ChallengeDialog({
         if (error) throw error;
       } else {
         // Create
-        const { error } = await supabase.from("daily_challenges").insert({
+        const { error } = await (supabase.from("daily_challenges") as any).insert({
           ...formData,
           scheduled_date: formData.scheduled_date || null,
           thumbnail_url: formData.thumbnail_url || null,

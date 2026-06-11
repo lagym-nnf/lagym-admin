@@ -230,10 +230,10 @@ function QuoteDialog({
       };
 
       if (quote) {
-        const { error } = await supabase.from("quotes").update(payload).eq("id", quote.id);
+        const { error } = await (supabase.from("quotes") as any).update(payload).eq("id", quote.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("quotes").insert(payload);
+        const { error } = await (supabase.from("quotes") as any).insert(payload);
         if (error) throw error;
       }
       onSuccess();

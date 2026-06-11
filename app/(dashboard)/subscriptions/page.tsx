@@ -240,10 +240,10 @@ function PlanDialog({
       };
 
       if (plan) {
-        const { error } = await supabase.from("subscription_plans").update(payload).eq("id", plan.id);
+        const { error } = await (supabase.from("subscription_plans") as any).update(payload).eq("id", plan.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("subscription_plans").insert(payload);
+        const { error } = await (supabase.from("subscription_plans") as any).insert(payload);
         if (error) throw error;
       }
       onSuccess();

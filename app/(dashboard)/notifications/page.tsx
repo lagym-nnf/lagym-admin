@@ -60,8 +60,8 @@ export default function NotificationsPage() {
   const sendMutation = useMutation({
     mutationFn: async (id: string) => {
       // In production, this would trigger actual push notification sending
-      const { error } = await supabase
-        .from("push_notifications")
+      const { error } = await (supabase
+        .from("push_notifications") as any)
         .update({ status: "sent", sent_at: new Date().toISOString() })
         .eq("id", id);
       if (error) throw error;
@@ -243,10 +243,10 @@ function NotificationDialog({
       };
 
       if (notification) {
-        const { error } = await supabase.from("push_notifications").update(payload).eq("id", notification.id);
+        const { error } = await (supabase.from("push_notifications") as any).update(payload).eq("id", notification.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("push_notifications").insert(payload);
+        const { error } = await (supabase.from("push_notifications") as any).insert(payload);
         if (error) throw error;
       }
       onSuccess();

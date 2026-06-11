@@ -477,13 +477,13 @@ function RecipeDialog({
 
     try {
       if (recipe) {
-        const { error } = await supabase
-          .from("recipes")
+        const { error } = await (supabase
+          .from("recipes") as any)
           .update(payload)
           .eq("id", recipe.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("recipes").insert(payload);
+        const { error } = await (supabase.from("recipes") as any).insert(payload);
         if (error) throw error;
       }
       onSuccess();

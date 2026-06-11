@@ -70,7 +70,7 @@ export default function TeamPage() {
 
   const toggleFeaturedMutation = useMutation({
     mutationFn: async ({ id, is_featured }: { id: string; is_featured: boolean }) => {
-      const { error } = await supabase.from("team_members").update({ is_featured }).eq("id", id);
+      const { error } = await (supabase.from("team_members") as any).update({ is_featured }).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -80,7 +80,7 @@ export default function TeamPage() {
 
   const toggleActiveMutation = useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase.from("team_members").update({ is_active }).eq("id", id);
+      const { error } = await (supabase.from("team_members") as any).update({ is_active }).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -440,10 +440,10 @@ function TeamMemberDialog({
       };
 
       if (member) {
-        const { error } = await supabase.from("team_members").update(payload).eq("id", member.id);
+        const { error } = await (supabase.from("team_members") as any).update(payload).eq("id", member.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("team_members").insert(payload);
+        const { error } = await (supabase.from("team_members") as any).insert(payload);
         if (error) throw error;
       }
       onSuccess();
