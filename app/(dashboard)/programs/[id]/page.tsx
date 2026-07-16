@@ -39,12 +39,17 @@ import {
   Search,
   Coffee,
   Trash2,
-  GripVertical,
   ListVideo,
   Layers,
 } from "lucide-react";
 import Link from "next/link";
 import { ImageUpload } from "@/components/ui/image-upload";
+import {
+  ExerciseListBuilder,
+  computeSupersetGroups,
+  toBuilderExercises,
+  type BuilderExercise,
+} from "@/components/exercise-list-builder";
 
 type Category = Tables<"training_categories">;
 type Coach = Tables<"coaches">;
@@ -64,6 +69,9 @@ type ProgramDayExercise = {
   reps: number;
   rest_seconds: number;
   notes?: string | null;
+  superset_group?: number | null;
+  set_type?: "normal" | "dropset";
+  dropset_count?: number | null;
 };
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -318,88 +326,43 @@ export default function EditProgramPage() {
     setEditingSlot(null);
   };
 
-  const addExerciseToDay = async (
+  // Supersets are defined across the whole list, so saving replaces the
+  // day's exercise rows in one go (nothing references their ids elsewhere).
+  const saveDayExercises = async (
     programWorkoutId: string,
-    exerciseId: string,
-    sets: number,
-    reps: number,
-    restSeconds: number
+    rows: BuilderExercise[]
   ) => {
-    const currentExercises =
-      programWorkouts.find((pw) => pw.id === programWorkoutId)?.program_day_exercises || [];
-    const sequenceOrder = currentExercises.length + 1;
+    await (supabase.from("program_day_exercises") as any)
+      .delete()
+      .eq("program_workout_id", programWorkoutId);
 
-    const { data, error } = await (supabase.from("program_day_exercises") as any)
-      .insert({
-        program_workout_id: programWorkoutId,
-        exercise_id: exerciseId,
-        sequence_order: sequenceOrder,
-        sets,
-        reps,
-        rest_seconds: restSeconds,
-      })
-      .select("*, exercise:exercises(*)")
-      .single();
+    if (rows.length > 0) {
+      const groups = computeSupersetGroups(rows);
+      const { error } = await (supabase.from("program_day_exercises") as any).insert(
+        rows.map((row, i) => ({
+          program_workout_id: programWorkoutId,
+          exercise_id: row.exercise.id,
+          sequence_order: i + 1,
+          sets: row.sets,
+          reps: row.reps,
+          duration_seconds: row.duration_seconds,
+          rest_seconds: row.rest_seconds,
+          notes: row.notes || null,
+          superset_group: groups[i],
+          set_type: row.set_type,
+          dropset_count: row.set_type === "dropset" ? row.dropset_count : null,
+        }))
+      );
 
-    if (error) {
-      console.error("Error adding exercise:", error);
-      return;
+      if (error) {
+        console.error("Error saving exercises:", error);
+        alert("Error saving exercises. Make sure you ran the SQL migration.");
+        return false;
+      }
     }
 
-    setProgramWorkouts(
-      programWorkouts.map((pw) =>
-        pw.id === programWorkoutId
-          ? { ...pw, program_day_exercises: [...(pw.program_day_exercises || []), data] }
-          : pw
-      )
-    );
-  };
-
-  const updateExercise = async (
-    exerciseEntryId: string,
-    programWorkoutId: string,
-    sets: number,
-    reps: number,
-    restSeconds: number
-  ) => {
-    const { error } = await (supabase.from("program_day_exercises") as any)
-      .update({ sets, reps, rest_seconds: restSeconds })
-      .eq("id", exerciseEntryId);
-
-    if (error) {
-      console.error("Error updating exercise:", error);
-      return;
-    }
-
-    setProgramWorkouts(
-      programWorkouts.map((pw) =>
-        pw.id === programWorkoutId
-          ? {
-              ...pw,
-              program_day_exercises: pw.program_day_exercises?.map((ex) =>
-                ex.id === exerciseEntryId ? { ...ex, sets, reps, rest_seconds: restSeconds } : ex
-              ),
-            }
-          : pw
-      )
-    );
-  };
-
-  const removeExerciseFromDay = async (exerciseEntryId: string, programWorkoutId: string) => {
-    await (supabase.from("program_day_exercises") as any).delete().eq("id", exerciseEntryId);
-
-    setProgramWorkouts(
-      programWorkouts.map((pw) =>
-        pw.id === programWorkoutId
-          ? {
-              ...pw,
-              program_day_exercises: pw.program_day_exercises?.filter(
-                (ex) => ex.id !== exerciseEntryId
-              ),
-            }
-          : pw
-      )
-    );
+    await refetchProgramWorkouts();
+    return true;
   };
 
   const getSlotForDay = (week: number, day: number): ProgramWorkout | null => {
@@ -874,13 +837,10 @@ export default function EditProgramPage() {
           week={selectedSlot.week}
           day={selectedSlot.day}
           exercises={exercises || []}
-          onCreate={async (title, exercisesList) => {
+          onCreate={async (title, rows) => {
             const newPw = await createCustomDay(selectedSlot.week, selectedSlot.day, title);
             if (newPw) {
-              for (const ex of exercisesList) {
-                await addExerciseToDay(newPw.id, ex.exercise_id, ex.sets, ex.reps, ex.rest_seconds);
-              }
-              refetchProgramWorkouts();
+              await saveDayExercises(newPw.id, rows);
             }
             setAddMode(null);
             setSelectedSlot(null);
@@ -897,13 +857,7 @@ export default function EditProgramPage() {
         <EditSlotDialog
           slot={editingSlot}
           exercises={exercises || []}
-          onAddExercise={(exerciseId, sets, reps, rest) =>
-            addExerciseToDay(editingSlot.id, exerciseId, sets, reps, rest)
-          }
-          onUpdateExercise={(entryId, sets, reps, rest) =>
-            updateExercise(entryId, editingSlot.id, sets, reps, rest)
-          }
-          onRemoveExercise={(entryId) => removeExerciseFromDay(entryId, editingSlot.id)}
+          onSaveExercises={(rows) => saveDayExercises(editingSlot.id, rows)}
           onRemoveSlot={() => removeSlot(editingSlot.id)}
           onClose={() => {
             setEditingSlot(null);
@@ -1049,38 +1003,12 @@ function CreateCustomDayDialog({
   week: number;
   day: number;
   exercises: Exercise[];
-  onCreate: (title: string, exercises: { exercise_id: string; sets: number; reps: number; rest_seconds: number }[]) => void;
+  onCreate: (title: string, rows: BuilderExercise[]) => Promise<void> | void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(`Week ${week} - ${DAY_NAMES[day - 1]}`);
-  const [search, setSearch] = useState("");
-  const [selectedExercises, setSelectedExercises] = useState<
-    { exercise_id: string; exercise: Exercise; sets: number; reps: number; rest_seconds: number }[]
-  >([]);
-
-  const filtered = exercises.filter(
-    (e) =>
-      e.name.toLowerCase().includes(search.toLowerCase()) &&
-      !selectedExercises.some((se) => se.exercise_id === e.id)
-  );
-
-  const addExercise = (exercise: Exercise) => {
-    setSelectedExercises([
-      ...selectedExercises,
-      { exercise_id: exercise.id, exercise, sets: 3, reps: 12, rest_seconds: 60 },
-    ]);
-    setSearch("");
-  };
-
-  const updateExercise = (index: number, field: string, value: number) => {
-    setSelectedExercises(
-      selectedExercises.map((ex, i) => (i === index ? { ...ex, [field]: value } : ex))
-    );
-  };
-
-  const removeExercise = (index: number) => {
-    setSelectedExercises(selectedExercises.filter((_, i) => i !== index));
-  };
+  const [rows, setRows] = useState<BuilderExercise[]>([]);
+  const [saving, setSaving] = useState(false);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -1103,101 +1031,7 @@ function CreateCustomDayDialog({
             />
           </div>
 
-          {/* Selected Exercises */}
-          <div>
-            <Label className="mb-3 block">Exercises ({selectedExercises.length})</Label>
-            {selectedExercises.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No exercises added yet. Search below to add exercises.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {selectedExercises.map((ex, index) => (
-                  <div
-                    key={ex.exercise_id}
-                    className="flex items-center gap-3 p-3 bg-muted rounded-lg"
-                  >
-                    <GripVertical className="h-4 w-4 text-muted-foreground" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm truncate">{ex.exercise.name}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        <Input
-                          type="number"
-                          min={1}
-                          value={ex.sets}
-                          onChange={(e) => updateExercise(index, "sets", parseInt(e.target.value) || 1)}
-                          className="w-14 h-8 text-center"
-                        />
-                        <span className="text-xs text-muted-foreground">sets</span>
-                      </div>
-                      <span className="text-muted-foreground">×</span>
-                      <div className="flex items-center gap-1">
-                        <Input
-                          type="number"
-                          min={1}
-                          value={ex.reps}
-                          onChange={(e) => updateExercise(index, "reps", parseInt(e.target.value) || 1)}
-                          className="w-14 h-8 text-center"
-                        />
-                        <span className="text-xs text-muted-foreground">reps</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Input
-                          type="number"
-                          min={0}
-                          value={ex.rest_seconds}
-                          onChange={(e) =>
-                            updateExercise(index, "rest_seconds", parseInt(e.target.value) || 0)
-                          }
-                          className="w-14 h-8 text-center"
-                        />
-                        <span className="text-xs text-muted-foreground">s rest</span>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => removeExercise(index)}
-                        className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Add Exercises */}
-          <div>
-            <Label className="mb-2 block">Add Exercise</Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search exercises..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            {search && (
-              <div className="mt-2 max-h-48 overflow-y-auto border rounded-lg">
-                {filtered.slice(0, 10).map((ex) => (
-                  <button
-                    key={ex.id}
-                    onClick={() => addExercise(ex)}
-                    className="w-full flex items-center gap-3 p-2 hover:bg-muted text-left"
-                  >
-                    <Dumbbell className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm">{ex.name}</span>
-                    <Plus className="h-4 w-4 ml-auto text-primary" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <ExerciseListBuilder exercises={exercises} value={rows} onChange={setRows} />
         </div>
 
         <div className="flex items-center justify-end gap-3 px-6 py-4 border-t bg-slate-50">
@@ -1205,20 +1039,13 @@ function CreateCustomDayDialog({
             Cancel
           </Button>
           <Button
-            onClick={() =>
-              onCreate(
-                title,
-                selectedExercises.map((ex) => ({
-                  exercise_id: ex.exercise_id,
-                  sets: ex.sets,
-                  reps: ex.reps,
-                  rest_seconds: ex.rest_seconds,
-                }))
-              )
-            }
-            disabled={selectedExercises.length === 0}
+            onClick={async () => {
+              setSaving(true);
+              await onCreate(title, rows);
+            }}
+            disabled={rows.length === 0 || saving}
           >
-            Create Day
+            {saving ? "Creating..." : "Create Day"}
           </Button>
         </div>
       </div>
@@ -1229,31 +1056,31 @@ function CreateCustomDayDialog({
 function EditSlotDialog({
   slot,
   exercises,
-  onAddExercise,
-  onUpdateExercise,
-  onRemoveExercise,
+  onSaveExercises,
   onRemoveSlot,
   onClose,
 }: {
   slot: ProgramWorkout;
   exercises: Exercise[];
-  onAddExercise: (exerciseId: string, sets: number, reps: number, rest: number) => void;
-  onUpdateExercise: (entryId: string, sets: number, reps: number, rest: number) => void;
-  onRemoveExercise: (entryId: string) => void;
+  onSaveExercises: (rows: BuilderExercise[]) => Promise<boolean>;
   onRemoveSlot: () => void;
   onClose: () => void;
 }) {
-  const [search, setSearch] = useState("");
-
   const isRestDay = slot.is_rest_day;
   const isWorkout = !!slot.workout;
   const isCustom = !isRestDay && !isWorkout;
 
-  const filtered = exercises.filter(
-    (e) =>
-      e.name.toLowerCase().includes(search.toLowerCase()) &&
-      !slot.program_day_exercises?.some((pe) => pe.exercise_id === e.id)
+  const [rows, setRows] = useState<BuilderExercise[]>(() =>
+    toBuilderExercises((slot.program_day_exercises || []) as any)
   );
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    const ok = await onSaveExercises(rows);
+    setSaving(false);
+    if (ok) onClose();
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -1300,104 +1127,7 @@ function EditSlotDialog({
           )}
 
           {isCustom && (
-            <div className="space-y-6">
-              {/* Current Exercises */}
-              <div>
-                <Label className="mb-3 block">
-                  Exercises ({slot.program_day_exercises?.length || 0})
-                </Label>
-                {(!slot.program_day_exercises || slot.program_day_exercises.length === 0) ? (
-                  <p className="text-sm text-muted-foreground">No exercises yet.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {slot.program_day_exercises.map((ex) => (
-                      <div
-                        key={ex.id}
-                        className="flex items-center gap-3 p-3 bg-muted rounded-lg"
-                      >
-                        <GripVertical className="h-4 w-4 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm truncate">
-                            {(ex as any).exercise?.name || "Unknown Exercise"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="number"
-                            min={1}
-                            value={ex.sets}
-                            onChange={(e) =>
-                              onUpdateExercise(ex.id, parseInt(e.target.value) || 1, ex.reps, ex.rest_seconds)
-                            }
-                            className="w-14 h-8 text-center"
-                          />
-                          <span className="text-xs">×</span>
-                          <Input
-                            type="number"
-                            min={1}
-                            value={ex.reps}
-                            onChange={(e) =>
-                              onUpdateExercise(ex.id, ex.sets, parseInt(e.target.value) || 1, ex.rest_seconds)
-                            }
-                            className="w-14 h-8 text-center"
-                          />
-                          <Input
-                            type="number"
-                            min={0}
-                            value={ex.rest_seconds}
-                            onChange={(e) =>
-                              onUpdateExercise(ex.id, ex.sets, ex.reps, parseInt(e.target.value) || 0)
-                            }
-                            className="w-16 h-8 text-center"
-                          />
-                          <span className="text-xs text-muted-foreground">s</span>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onRemoveExercise(ex.id)}
-                            className="text-red-500"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Add Exercise */}
-              <div>
-                <Label className="mb-2 block">Add Exercise</Label>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search exercises..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-                {search && (
-                  <div className="mt-2 max-h-48 overflow-y-auto border rounded-lg">
-                    {filtered.slice(0, 10).map((ex) => (
-                      <button
-                        key={ex.id}
-                        onClick={() => {
-                          onAddExercise(ex.id, 3, 12, 60);
-                          setSearch("");
-                        }}
-                        className="w-full flex items-center gap-3 p-2 hover:bg-muted text-left"
-                      >
-                        <Dumbbell className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">{ex.name}</span>
-                        <Plus className="h-4 w-4 ml-auto text-primary" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <ExerciseListBuilder exercises={exercises} value={rows} onChange={setRows} />
           )}
         </div>
 
@@ -1406,7 +1136,18 @@ function EditSlotDialog({
             <Trash2 className="h-4 w-4 mr-2" />
             Remove Day
           </Button>
-          <Button onClick={onClose}>Done</Button>
+          {isCustom ? (
+            <div className="flex items-center gap-3">
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button onClick={handleSave} disabled={saving}>
+                {saving ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          ) : (
+            <Button onClick={onClose}>Done</Button>
+          )}
         </div>
       </div>
     </div>

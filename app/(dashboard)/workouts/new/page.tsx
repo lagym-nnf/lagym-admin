@@ -7,21 +7,17 @@ import { useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import { extractYouTubeId, getYouTubeThumbnail } from "@/lib/utils";
-import { ArrowLeft, Plus, X, GripVertical, Play } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
 import { ImageUpload } from "@/components/ui/image-upload";
+import {
+  ExerciseListBuilder,
+  computeSupersetGroups,
+  type BuilderExercise,
+} from "@/components/exercise-list-builder";
 
 type Exercise = Tables<"exercises">;
 type Category = Tables<"training_categories">;
 type Coach = Tables<"coaches">;
-
-interface WorkoutExercise {
-  exercise: Exercise;
-  sets: number;
-  reps: number;
-  duration_seconds: number | null;
-  rest_seconds: number;
-  notes: string;
-}
 
 export default function NewWorkoutPage() {
   const router = useRouter();
@@ -46,7 +42,7 @@ export default function NewWorkoutPage() {
     is_premium: false,
   });
 
-  const [selectedExercises, setSelectedExercises] = useState<WorkoutExercise[]>([]);
+  const [selectedExercises, setSelectedExercises] = useState<BuilderExercise[]>([]);
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
@@ -88,30 +84,6 @@ export default function NewWorkoutPage() {
     }
   }, [formData.youtube_url]);
 
-  const addExercise = (exercise: Exercise) => {
-    setSelectedExercises([
-      ...selectedExercises,
-      {
-        exercise,
-        sets: 3,
-        reps: 12,
-        duration_seconds: null,
-        rest_seconds: 60,
-        notes: "",
-      },
-    ]);
-  };
-
-  const removeExercise = (index: number) => {
-    setSelectedExercises(selectedExercises.filter((_, i) => i !== index));
-  };
-
-  const updateExercise = (index: number, updates: Partial<WorkoutExercise>) => {
-    setSelectedExercises(
-      selectedExercises.map((ex, i) => (i === index ? { ...ex, ...updates } : ex))
-    );
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -140,6 +112,7 @@ export default function NewWorkoutPage() {
       if (workoutError) throw workoutError;
 
       if (formData.type === "setsReps" && selectedExercises.length > 0) {
+        const groups = computeSupersetGroups(selectedExercises);
         const exerciseData = selectedExercises.map((ex, index) => ({
           workout_id: workout.id,
           exercise_id: ex.exercise.id,
@@ -149,6 +122,9 @@ export default function NewWorkoutPage() {
           duration_seconds: ex.duration_seconds,
           rest_seconds: ex.rest_seconds,
           notes: ex.notes || null,
+          superset_group: groups[index],
+          set_type: ex.set_type,
+          dropset_count: ex.set_type === "dropset" ? ex.dropset_count : null,
         }));
 
         const { error: exercisesError } = await (supabase
@@ -166,10 +142,6 @@ export default function NewWorkoutPage() {
       setSaving(false);
     }
   };
-
-  const availableExercises = exercises?.filter(
-    (ex) => !selectedExercises.some((se) => se.exercise.id === ex.id)
-  );
 
   return (
     <div className="min-h-full bg-slate-50 p-6 lg:p-8">
@@ -427,85 +399,13 @@ export default function NewWorkoutPage() {
               <div className="bg-white rounded-2xl border border-slate-200 p-6">
                 <h2 className="text-lg font-bold text-slate-900 mb-2">Exercises</h2>
                 <p className="text-sm text-slate-500 mb-5">
-                  Add exercises to this workout
+                  Add exercises, supersets and dropsets to this workout
                 </p>
-                {selectedExercises.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400">
-                    No exercises added yet. Select from the list on the right.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {selectedExercises.map((ex, index) => (
-                      <div
-                        key={ex.exercise.id}
-                        className="flex items-start gap-3 p-4 bg-slate-50 rounded-xl"
-                      >
-                        <GripVertical className="h-5 w-5 text-slate-300 mt-1 cursor-grab" />
-                        <div className="flex-1 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-slate-900">
-                              {ex.exercise.name}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => removeExercise(index)}
-                              className="p-1 rounded text-slate-400 hover:text-red-500 transition-colors"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-4 gap-2">
-                            <div>
-                              <label className="text-xs text-slate-500">Sets</label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={ex.sets}
-                                onChange={(e) =>
-                                  updateExercise(index, { sets: parseInt(e.target.value) || 1 })
-                                }
-                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-xs text-slate-500">Reps</label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={ex.reps}
-                                onChange={(e) =>
-                                  updateExercise(index, { reps: parseInt(e.target.value) || 1 })
-                                }
-                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-xs text-slate-500">Rest (sec)</label>
-                              <input
-                                type="number"
-                                min={0}
-                                value={ex.rest_seconds}
-                                onChange={(e) =>
-                                  updateExercise(index, { rest_seconds: parseInt(e.target.value) || 0 })
-                                }
-                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-xs text-slate-500">Notes</label>
-                              <input
-                                value={ex.notes}
-                                onChange={(e) => updateExercise(index, { notes: e.target.value })}
-                                placeholder="Optional"
-                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <ExerciseListBuilder
+                  exercises={exercises || []}
+                  value={selectedExercises}
+                  onChange={setSelectedExercises}
+                />
               </div>
             )}
           </div>
@@ -522,38 +422,6 @@ export default function NewWorkoutPage() {
                 {saving ? "Creating..." : "Create Workout"}
               </button>
             </div>
-
-            {/* Exercise Picker */}
-            {formData.type === "setsReps" && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <h3 className="font-bold text-slate-900 mb-4">Add Exercises</h3>
-                <div className="max-h-[400px] overflow-y-auto space-y-2">
-                  {availableExercises?.map((ex) => (
-                    <button
-                      key={ex.id}
-                      type="button"
-                      onClick={() => addExercise(ex)}
-                      className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 border border-slate-100 text-left transition-colors"
-                    >
-                      <div>
-                        <p className="font-medium text-sm text-slate-900">{ex.name}</p>
-                        <div className="flex gap-1 mt-1">
-                          {ex.target_muscles?.slice(0, 2).map((m) => (
-                            <span
-                              key={m}
-                              className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-xs"
-                            >
-                              {m}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <Plus className="h-4 w-4 text-slate-400" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </form>

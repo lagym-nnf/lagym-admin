@@ -54,6 +54,7 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       admin_users: {
         Row: {
@@ -92,6 +93,15 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "admin_users_coach_id_fkey";
+            columns: ["coach_id"];
+            isOneToOne: false;
+            referencedRelation: "coaches";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       coaches: {
         Row: {
@@ -145,6 +155,7 @@ export interface Database {
           private_session_price?: number | null;
           created_at?: string;
         };
+        Relationships: [];
       };
       coaching_requests: {
         Row: {
@@ -177,6 +188,22 @@ export interface Database {
           response_message?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "coaching_requests_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "coaching_requests_coach_id_fkey";
+            columns: ["coach_id"];
+            isOneToOne: false;
+            referencedRelation: "coaches";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       exercises: {
         Row: {
@@ -218,6 +245,7 @@ export interface Database {
           tips?: string[];
           created_at?: string;
         };
+        Relationships: [];
       };
       notifications: {
         Row: {
@@ -250,6 +278,7 @@ export interface Database {
           is_read?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       private_coaching_clients: {
         Row: {
@@ -279,6 +308,15 @@ export interface Database {
           notes?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "private_coaching_clients_client_user_id_fkey";
+            columns: ["client_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       profiles: {
         Row: {
@@ -299,6 +337,7 @@ export interface Database {
           subscription_start_date: string | null;
           subscription_end_date: string | null;
           revenuecat_customer_id: string | null;
+          stripe_customer_id: string | null;
           onboarding_completed: boolean;
           notifications_enabled: boolean;
           private_coach_id: string | null;
@@ -323,6 +362,7 @@ export interface Database {
           subscription_start_date?: string | null;
           subscription_end_date?: string | null;
           revenuecat_customer_id?: string | null;
+          stripe_customer_id?: string | null;
           onboarding_completed?: boolean;
           notifications_enabled?: boolean;
           private_coach_id?: string | null;
@@ -347,12 +387,14 @@ export interface Database {
           subscription_start_date?: string | null;
           subscription_end_date?: string | null;
           revenuecat_customer_id?: string | null;
+          stripe_customer_id?: string | null;
           onboarding_completed?: boolean;
           notifications_enabled?: boolean;
           private_coach_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       programs: {
         Row: {
@@ -403,6 +445,7 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       program_workouts: {
         Row: {
@@ -442,6 +485,15 @@ export interface Database {
           notes?: string | null;
           custom_config?: any | null;
         };
+        Relationships: [
+          {
+            foreignKeyName: "program_workouts_workout_id_fkey";
+            columns: ["workout_id"];
+            isOneToOne: false;
+            referencedRelation: "workouts";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       program_day_exercises: {
         Row: {
@@ -454,6 +506,9 @@ export interface Database {
           duration_seconds: number | null;
           rest_seconds: number;
           notes: string | null;
+          superset_group: number | null;
+          set_type: "normal" | "dropset";
+          dropset_count: number | null;
           created_at: string;
         };
         Insert: {
@@ -466,6 +521,9 @@ export interface Database {
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
+          superset_group?: number | null;
+          set_type?: "normal" | "dropset";
+          dropset_count?: number | null;
           created_at?: string;
         };
         Update: {
@@ -478,7 +536,11 @@ export interface Database {
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
+          superset_group?: number | null;
+          set_type?: "normal" | "dropset";
+          dropset_count?: number | null;
         };
+        Relationships: [];
       };
       training_categories: {
         Row: {
@@ -505,6 +567,7 @@ export interface Database {
           display_order?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
       training_plans: {
         Row: {
@@ -546,6 +609,7 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       training_plan_workouts: {
         Row: {
@@ -584,6 +648,15 @@ export interface Database {
           completed_at?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "training_plan_workouts_workout_id_fkey";
+            columns: ["workout_id"];
+            isOneToOne: false;
+            referencedRelation: "workouts";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       workouts: {
         Row: {
@@ -640,6 +713,7 @@ export interface Database {
           is_premium?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       workout_exercises: {
         Row: {
@@ -652,6 +726,9 @@ export interface Database {
           duration_seconds: number | null;
           rest_seconds: number;
           notes: string | null;
+          superset_group: number | null;
+          set_type: "normal" | "dropset";
+          dropset_count: number | null;
         };
         Insert: {
           id?: string;
@@ -663,6 +740,9 @@ export interface Database {
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
+          superset_group?: number | null;
+          set_type?: "normal" | "dropset";
+          dropset_count?: number | null;
         };
         Update: {
           id?: string;
@@ -674,7 +754,19 @@ export interface Database {
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
+          superset_group?: number | null;
+          set_type?: "normal" | "dropset";
+          dropset_count?: number | null;
         };
+        Relationships: [
+          {
+            foreignKeyName: "workout_exercises_exercise_id_fkey";
+            columns: ["exercise_id"];
+            isOneToOne: false;
+            referencedRelation: "exercises";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       featured_content: {
         Row: {
@@ -707,6 +799,7 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       habit_configs: {
         Row: {
@@ -748,6 +841,7 @@ export interface Database {
           sort_order?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
       push_notifications: {
         Row: {
@@ -792,6 +886,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
         };
+        Relationships: [];
       };
       quotes: {
         Row: {
@@ -821,6 +916,7 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       recipes: {
         Row: {
@@ -886,6 +982,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
         };
+        Relationships: [];
       };
       shop_products: {
         Row: {
@@ -939,6 +1036,7 @@ export interface Database {
           external_url?: string | null;
           created_at?: string;
         };
+        Relationships: [];
       };
       subscription_plans: {
         Row: {
@@ -992,6 +1090,132 @@ export interface Database {
           sort_order?: number;
           created_at?: string;
         };
+        Relationships: [];
+      };
+      orders: {
+        Row: {
+          id: string;
+          user_id: string;
+          stripe_payment_intent_id: string | null;
+          status: string;
+          subtotal: number;
+          total_amount: number;
+          currency: string;
+          shipping_address: Json | null;
+          paid_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          stripe_payment_intent_id?: string | null;
+          status?: string;
+          subtotal: number;
+          total_amount: number;
+          currency?: string;
+          shipping_address?: Json | null;
+          paid_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          stripe_payment_intent_id?: string | null;
+          status?: string;
+          subtotal?: number;
+          total_amount?: number;
+          currency?: string;
+          shipping_address?: Json | null;
+          paid_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      order_items: {
+        Row: {
+          id: string;
+          order_id: string;
+          product_id: string;
+          product_name: string;
+          product_price: number;
+          quantity: number;
+          subtotal: number;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          product_id: string;
+          product_name: string;
+          product_price: number;
+          quantity: number;
+          subtotal: number;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          product_id?: string;
+          product_name?: string;
+          product_price?: number;
+          quantity?: number;
+          subtotal?: number;
+        };
+        Relationships: [];
+      };
+      user_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          plan_id: string | null;
+          stripe_subscription_id: string | null;
+          status: string;
+          current_period_start: string | null;
+          current_period_end: string | null;
+          cancel_at_period_end: boolean;
+          canceled_at: string | null;
+          revenuecat_product_id: string | null;
+          store: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          plan_id?: string | null;
+          stripe_subscription_id?: string | null;
+          status?: string;
+          current_period_start?: string | null;
+          current_period_end?: string | null;
+          cancel_at_period_end?: boolean;
+          canceled_at?: string | null;
+          revenuecat_product_id?: string | null;
+          store?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          plan_id?: string | null;
+          stripe_subscription_id?: string | null;
+          status?: string;
+          current_period_start?: string | null;
+          current_period_end?: string | null;
+          cancel_at_period_end?: boolean;
+          canceled_at?: string | null;
+          revenuecat_product_id?: string | null;
+          store?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_subscriptions_plan_id_fkey";
+            columns: ["plan_id"];
+            isOneToOne: false;
+            referencedRelation: "subscription_plans";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       team_members: {
         Row: {
@@ -1006,7 +1230,8 @@ export interface Database {
           experience_years: number;
           email: string | null;
           phone: string | null;
-          instagram_url: string | null;
+          social_instagram: string | null;
+          social_linkedin: string | null;
           is_featured: boolean;
           is_active: boolean;
           sort_order: number;
@@ -1024,7 +1249,8 @@ export interface Database {
           experience_years?: number;
           email?: string | null;
           phone?: string | null;
-          instagram_url?: string | null;
+          social_instagram?: string | null;
+          social_linkedin?: string | null;
           is_featured?: boolean;
           is_active?: boolean;
           sort_order?: number;
@@ -1042,12 +1268,14 @@ export interface Database {
           experience_years?: number;
           email?: string | null;
           phone?: string | null;
-          instagram_url?: string | null;
+          social_instagram?: string | null;
+          social_linkedin?: string | null;
           is_featured?: boolean;
           is_active?: boolean;
           sort_order?: number;
           created_at?: string;
         };
+        Relationships: [];
       };
     };
     Views: {

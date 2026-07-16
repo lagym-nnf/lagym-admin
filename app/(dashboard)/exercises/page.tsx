@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { ImageUpload } from "@/components/ui/image-upload";
+import { MuscleMultiselect } from "@/components/ui/muscle-multiselect";
+import { MUSCLE_GROUPS, muscleLabel } from "@/lib/muscles";
 
 type Exercise = Tables<"exercises">;
 
@@ -49,11 +51,6 @@ export default function ExercisesPage() {
       setDeleteId(null);
     },
   });
-
-  // Get unique muscle groups for filter
-  const muscleGroups = Array.from(
-    new Set(exercises?.flatMap((ex) => ex.target_muscles || []) || [])
-  ).sort();
 
   const filteredExercises = exercises?.filter((ex) => {
     const matchesSearch =
@@ -111,9 +108,9 @@ export default function ExercisesPage() {
           className="px-4 py-3 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors bg-white text-slate-700"
         >
           <option value="all">All Muscles</option>
-          {muscleGroups.map((muscle) => (
-            <option key={muscle} value={muscle}>
-              {muscle}
+          {MUSCLE_GROUPS.map(({ slug, label }) => (
+            <option key={slug} value={slug}>
+              {label}
             </option>
           ))}
         </select>
@@ -190,7 +187,7 @@ export default function ExercisesPage() {
                           key={muscle}
                           className="px-2 py-0.5 rounded-lg bg-primary-50 text-primary-700 text-xs font-medium"
                         >
-                          {muscle}
+                          {muscleLabel(muscle)}
                         </span>
                       ))}
                       {(exercise.target_muscles?.length || 0) > 3 && (
@@ -331,7 +328,7 @@ function ExerciseDialog({
     description: exercise?.description || "",
     video_url: exercise?.video_url || "",
     thumbnail_url: exercise?.thumbnail_url || "",
-    target_muscles: exercise?.target_muscles?.join(", ") || "",
+    target_muscles: exercise?.target_muscles || ([] as string[]),
     equipment: exercise?.equipment?.join(", ") || "",
     instructions: exercise?.instructions?.join("\n") || "",
     tips: exercise?.tips?.join("\n") || "",
@@ -350,10 +347,7 @@ function ExerciseDialog({
       description: formData.description || null,
       video_url: formData.video_url || null,
       thumbnail_url: formData.thumbnail_url || null,
-      target_muscles: formData.target_muscles
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
+      target_muscles: formData.target_muscles,
       equipment: formData.equipment
         .split(",")
         .map((s) => s.trim())
@@ -465,41 +459,37 @@ function ExerciseDialog({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Target Muscles
-                </label>
-                <input
-                  type="text"
-                  value={formData.target_muscles}
-                  onChange={(e) =>
-                    setFormData({ ...formData, target_muscles: e.target.value })
-                  }
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
-                  placeholder="Chest, Triceps, Shoulders"
-                />
-                <p className="text-xs text-slate-400 mt-1">
-                  Comma separated
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Equipment
-                </label>
-                <input
-                  type="text"
-                  value={formData.equipment}
-                  onChange={(e) =>
-                    setFormData({ ...formData, equipment: e.target.value })
-                  }
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
-                  placeholder="Dumbbells, Bench"
-                />
-                <p className="text-xs text-slate-400 mt-1">
-                  Comma separated
-                </p>
-              </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Target Muscles
+              </label>
+              <MuscleMultiselect
+                value={formData.target_muscles}
+                onChange={(target_muscles) =>
+                  setFormData({ ...formData, target_muscles })
+                }
+              />
+              <p className="text-xs text-slate-400 mt-1">
+                Highlighted on the body map in the app
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Equipment
+              </label>
+              <input
+                type="text"
+                value={formData.equipment}
+                onChange={(e) =>
+                  setFormData({ ...formData, equipment: e.target.value })
+                }
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
+                placeholder="Dumbbells, Bench"
+              />
+              <p className="text-xs text-slate-400 mt-1">
+                Comma separated
+              </p>
             </div>
 
             <div>

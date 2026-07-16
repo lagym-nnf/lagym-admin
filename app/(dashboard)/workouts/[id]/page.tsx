@@ -24,29 +24,24 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import { extractYouTubeId, getYouTubeThumbnail } from "@/lib/utils";
-import { ArrowLeft, Plus, X, GripVertical } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { ImageUpload } from "@/components/ui/image-upload";
+import {
+  ExerciseListBuilder,
+  computeSupersetGroups,
+  toBuilderExercises,
+  type BuilderExercise,
+} from "@/components/exercise-list-builder";
 
 type Exercise = Tables<"exercises">;
 type Category = Tables<"training_categories">;
 type Coach = Tables<"coaches">;
 type Workout = Tables<"workouts">;
 type WorkoutExerciseRow = Tables<"workout_exercises"> & { exercise: Exercise };
-
-interface WorkoutExercise {
-  id?: string;
-  exercise: Exercise;
-  sets: number;
-  reps: number;
-  duration_seconds: number | null;
-  rest_seconds: number;
-  notes: string;
-}
 
 export default function EditWorkoutPage() {
   const router = useRouter();
@@ -74,7 +69,7 @@ export default function EditWorkoutPage() {
     is_premium: false,
   });
 
-  const [selectedExercises, setSelectedExercises] = useState<WorkoutExercise[]>([]);
+  const [selectedExercises, setSelectedExercises] = useState<BuilderExercise[]>([]);
 
   const { data: workout, isLoading: workoutLoading } = useQuery({
     queryKey: ["workout", workoutId],
@@ -157,17 +152,7 @@ export default function EditWorkoutPage() {
   // Populate exercises when they load
   useEffect(() => {
     if (workoutExercises) {
-      setSelectedExercises(
-        workoutExercises.map((we) => ({
-          id: we.id,
-          exercise: we.exercise,
-          sets: we.sets || 3,
-          reps: we.reps || 12,
-          duration_seconds: we.duration_seconds,
-          rest_seconds: we.rest_seconds,
-          notes: we.notes || "",
-        }))
-      );
+      setSelectedExercises(toBuilderExercises(workoutExercises));
     }
   }, [workoutExercises]);
 
@@ -183,30 +168,6 @@ export default function EditWorkoutPage() {
       setYoutubePreview(null);
     }
   }, [formData.youtube_url]);
-
-  const addExercise = (exercise: Exercise) => {
-    setSelectedExercises([
-      ...selectedExercises,
-      {
-        exercise,
-        sets: 3,
-        reps: 12,
-        duration_seconds: null,
-        rest_seconds: 60,
-        notes: "",
-      },
-    ]);
-  };
-
-  const removeExercise = (index: number) => {
-    setSelectedExercises(selectedExercises.filter((_, i) => i !== index));
-  };
-
-  const updateExercise = (index: number, updates: Partial<WorkoutExercise>) => {
-    setSelectedExercises(
-      selectedExercises.map((ex, i) => (i === index ? { ...ex, ...updates } : ex))
-    );
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -245,6 +206,7 @@ export default function EditWorkoutPage() {
 
         // Add new exercises
         if (selectedExercises.length > 0) {
+          const groups = computeSupersetGroups(selectedExercises);
           const exerciseData = selectedExercises.map((ex, index) => ({
             workout_id: workoutId,
             exercise_id: ex.exercise.id,
@@ -254,6 +216,9 @@ export default function EditWorkoutPage() {
             duration_seconds: ex.duration_seconds,
             rest_seconds: ex.rest_seconds,
             notes: ex.notes || null,
+            superset_group: groups[index],
+            set_type: ex.set_type,
+            dropset_count: ex.set_type === "dropset" ? ex.dropset_count : null,
           }));
 
           const { error: exercisesError } = await (supabase
@@ -274,10 +239,6 @@ export default function EditWorkoutPage() {
       setSaving(false);
     }
   };
-
-  const availableExercises = exercises?.filter(
-    (ex) => !selectedExercises.some((se) => se.exercise.id === ex.id)
-  );
 
   if (workoutLoading) {
     return (
@@ -559,94 +520,15 @@ export default function EditWorkoutPage() {
                 <CardHeader>
                   <CardTitle>Exercises</CardTitle>
                   <CardDescription>
-                    Manage exercises in this workout
+                    Manage exercises, supersets and dropsets in this workout
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  {selectedExercises.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      No exercises added yet. Select from the list on the right.
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {selectedExercises.map((ex, index) => (
-                        <div
-                          key={`${ex.exercise.id}-${index}`}
-                          className="flex items-start gap-3 p-3 bg-muted rounded-lg"
-                        >
-                          <GripVertical className="h-5 w-5 text-muted-foreground mt-1 cursor-grab" />
-                          <div className="flex-1 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium">{ex.exercise.name}</span>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => removeExercise(index)}
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </div>
-                            <div className="grid grid-cols-4 gap-2">
-                              <div>
-                                <Label className="text-xs">Sets</Label>
-                                <Input
-                                  type="number"
-                                  min={1}
-                                  value={ex.sets}
-                                  onChange={(e) =>
-                                    updateExercise(index, {
-                                      sets: parseInt(e.target.value) || 1,
-                                    })
-                                  }
-                                  className="h-8"
-                                />
-                              </div>
-                              <div>
-                                <Label className="text-xs">Reps</Label>
-                                <Input
-                                  type="number"
-                                  min={1}
-                                  value={ex.reps}
-                                  onChange={(e) =>
-                                    updateExercise(index, {
-                                      reps: parseInt(e.target.value) || 1,
-                                    })
-                                  }
-                                  className="h-8"
-                                />
-                              </div>
-                              <div>
-                                <Label className="text-xs">Rest (sec)</Label>
-                                <Input
-                                  type="number"
-                                  min={0}
-                                  value={ex.rest_seconds}
-                                  onChange={(e) =>
-                                    updateExercise(index, {
-                                      rest_seconds: parseInt(e.target.value) || 0,
-                                    })
-                                  }
-                                  className="h-8"
-                                />
-                              </div>
-                              <div>
-                                <Label className="text-xs">Notes</Label>
-                                <Input
-                                  value={ex.notes}
-                                  onChange={(e) =>
-                                    updateExercise(index, { notes: e.target.value })
-                                  }
-                                  placeholder="Optional"
-                                  className="h-8"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                <CardContent>
+                  <ExerciseListBuilder
+                    exercises={exercises || []}
+                    value={selectedExercises}
+                    onChange={setSelectedExercises}
+                  />
                 </CardContent>
               </Card>
             )}
@@ -662,38 +544,6 @@ export default function EditWorkoutPage() {
                 </Button>
               </CardContent>
             </Card>
-
-            {/* Exercise Picker (for setsReps type) */}
-            {formData.type === "setsReps" && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Add Exercises</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="max-h-[400px] overflow-y-auto space-y-2">
-                    {availableExercises?.map((ex) => (
-                      <div
-                        key={ex.id}
-                        className="flex items-center justify-between p-2 hover:bg-muted rounded-lg cursor-pointer"
-                        onClick={() => addExercise(ex)}
-                      >
-                        <div>
-                          <div className="font-medium text-sm">{ex.name}</div>
-                          <div className="flex gap-1 mt-1">
-                            {ex.target_muscles?.slice(0, 2).map((m) => (
-                              <Badge key={m} variant="outline" className="text-xs">
-                                {m}
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
-                        <Plus className="h-4 w-4 text-muted-foreground" />
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
           </div>
         </div>
       </form>

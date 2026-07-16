@@ -17,13 +17,27 @@ import {
   Youtube,
   Trash2,
   Pencil,
+  Layers,
+  Dumbbell,
 } from "lucide-react";
 import { formatDate, extractYouTubeId, getYouTubeThumbnail } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/image-upload";
+import {
+  ExerciseListBuilder,
+  computeSupersetGroups,
+  type BuilderExercise,
+} from "@/components/exercise-list-builder";
 
 type Program = Tables<"programs">;
 type Workout = Tables<"workouts">;
-type ProgramWorkout = Tables<"program_workouts"> & { workout: Workout };
+type Exercise = Tables<"exercises">;
+type ProgramDayExercise = Tables<"program_day_exercises"> & {
+  exercise: Exercise | null;
+};
+type ProgramWorkout = Tables<"program_workouts"> & {
+  workout: Workout | null;
+  program_day_exercises: ProgramDayExercise[];
+};
 
 export default function DailyWorkoutsPage() {
   const [selectedProgram, setSelectedProgram] = useState<string>("");
@@ -54,11 +68,11 @@ export default function DailyWorkoutsPage() {
       if (!selectedProgram) return [];
       const { data, error } = await supabase
         .from("program_workouts")
-        .select("*, workout:workouts(*)")
+        .select("*, workout:workouts(*), program_day_exercises(*, exercise:exercises(*))")
         .eq("program_id", selectedProgram)
         .order("sequence_number", { ascending: false });
       if (error) throw error;
-      return data as ProgramWorkout[];
+      return data as unknown as ProgramWorkout[];
     },
     enabled: !!selectedProgram,
   });
@@ -94,6 +108,9 @@ export default function DailyWorkoutsPage() {
 
   const deleteWorkoutMutation = useMutation({
     mutationFn: async (programWorkoutId: string) => {
+      await (supabase.from("program_day_exercises") as any)
+        .delete()
+        .eq("program_workout_id", programWorkoutId);
       const { error } = await (supabase.from("program_workouts") as any)
         .delete()
         .eq("id", programWorkoutId);
@@ -373,6 +390,56 @@ function WorkoutCard({
   programWorkout: ProgramWorkout;
   onDelete: () => void;
 }) {
+  // Structured gym day: no linked workout, exercises attached directly
+  if (!programWorkout.workout) {
+    const exerciseCount = programWorkout.program_day_exercises?.length || 0;
+    const supersetCount = new Set(
+      programWorkout.program_day_exercises
+        ?.map((ex) => ex.superset_group)
+        .filter((g) => g != null)
+    ).size;
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-lg hover:border-primary-200 transition-all group">
+        <div className="relative aspect-video bg-gradient-to-br from-emerald-50 to-emerald-100 flex flex-col items-center justify-center">
+          <Layers className="h-12 w-12 text-emerald-400" />
+          <span className="mt-2 px-2 py-0.5 rounded bg-emerald-200/60 text-emerald-700 text-xs font-semibold">
+            Gym Day
+          </span>
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
+            Day {programWorkout.sequence_number}
+          </span>
+        </div>
+        <div className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-semibold text-slate-900 line-clamp-2">
+              {programWorkout.custom_title || `Day ${programWorkout.sequence_number}`}
+            </h3>
+            <button
+              onClick={onDelete}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-3 text-sm text-slate-500 mt-2">
+            <span className="flex items-center gap-1">
+              <Dumbbell className="h-4 w-4" />
+              {exerciseCount} exercises
+            </span>
+            {supersetCount > 0 && (
+              <span className="px-2 py-0.5 rounded bg-primary-50 text-primary-700 text-xs font-medium">
+                {supersetCount} superset{supersetCount > 1 ? "s" : ""}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            Added {formatDate(programWorkout.created_at || new Date().toISOString())}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const thumbnail = programWorkout.workout.thumbnail_url;
 
   return (
@@ -459,6 +526,22 @@ function QuickAddDialog({
   const [uploading, setUploading] = useState(false);
   const [youtubePreview, setYoutubePreview] = useState<string | null>(null);
   const [customThumbnail, setCustomThumbnail] = useState("");
+  const [mode, setMode] = useState<"video" | "structured">("video");
+  const [structuredTitle, setStructuredTitle] = useState(`Day ${dayNumber}`);
+  const [structuredNotes, setStructuredNotes] = useState("");
+  const [builderRows, setBuilderRows] = useState<BuilderExercise[]>([]);
+
+  const { data: exercises } = useQuery({
+    queryKey: ["exercises"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("exercises")
+        .select("*")
+        .order("name");
+      if (error) throw error;
+      return data as Exercise[];
+    },
+  });
 
   const [formData, setFormData] = useState({
     title: "",
@@ -484,36 +567,77 @@ function QuickAddDialog({
     setSaving(true);
 
     try {
-      // Create the workout
-      const { data: workout, error: workoutError } = await (supabase
-        .from("workouts") as any)
-        .insert({
-          title: formData.title,
-          type: "followAlong",
-          youtube_url: formData.youtube_url || null,
-          thumbnail_url: customThumbnail || youtubePreview,
-          duration_minutes: formData.duration_minutes,
-          difficulty: "intermediate",
-          location: "home",
-          category_id: categoryId,
-          coach_id: coachId,
-          is_premium: false,
-        })
-        .select()
-        .single();
+      if (mode === "video") {
+        // Create the workout
+        const { data: workout, error: workoutError } = await (supabase
+          .from("workouts") as any)
+          .insert({
+            title: formData.title,
+            type: "followAlong",
+            youtube_url: formData.youtube_url || null,
+            thumbnail_url: customThumbnail || youtubePreview,
+            duration_minutes: formData.duration_minutes,
+            difficulty: "intermediate",
+            location: "home",
+            category_id: categoryId,
+            coach_id: coachId,
+            is_premium: false,
+          })
+          .select()
+          .single();
 
-      if (workoutError) throw workoutError;
+        if (workoutError) throw workoutError;
 
-      // Add to program
-      const { error: programError } = await (supabase
-        .from("program_workouts") as any)
-        .insert({
-          program_id: programId,
-          workout_id: workout.id,
-          sequence_number: dayNumber,
-        });
+        // Add to program
+        const { error: programError } = await (supabase
+          .from("program_workouts") as any)
+          .insert({
+            program_id: programId,
+            workout_id: workout.id,
+            sequence_number: dayNumber,
+          });
 
-      if (programError) throw programError;
+        if (programError) throw programError;
+      } else {
+        // Structured gym day: program_workouts row without a workout,
+        // exercises attached via program_day_exercises
+        const { data: pw, error: pwError } = await (supabase
+          .from("program_workouts") as any)
+          .insert({
+            program_id: programId,
+            workout_id: null,
+            sequence_number: dayNumber,
+            is_rest_day: false,
+            custom_title: structuredTitle,
+            notes: structuredNotes || null,
+          })
+          .select()
+          .single();
+
+        if (pwError) throw pwError;
+
+        const groups = computeSupersetGroups(builderRows);
+        const { error: exercisesError } = await (supabase
+          .from("program_day_exercises") as any)
+          .insert(
+            builderRows.map((row, i) => ({
+              program_workout_id: pw.id,
+              exercise_id: row.exercise.id,
+              sequence_order: i + 1,
+              sets: row.sets,
+              reps: row.reps,
+              duration_seconds: row.duration_seconds,
+              rest_seconds: row.rest_seconds,
+              notes: row.notes || null,
+              superset_group: groups[i],
+              set_type: row.set_type,
+              dropset_count:
+                row.set_type === "dropset" ? row.dropset_count : null,
+            }))
+          );
+
+        if (exercisesError) throw exercisesError;
+      }
 
       onSuccess();
     } catch (error) {
@@ -526,7 +650,11 @@ function QuickAddDialog({
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div
+        className={`bg-white rounded-2xl w-full ${
+          mode === "structured" ? "max-w-2xl" : "max-w-xl"
+        } max-h-[90vh] overflow-hidden flex flex-col`}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <div>
@@ -547,6 +675,80 @@ function QuickAddDialog({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6">
+          {/* Mode switch */}
+          <div className="grid grid-cols-2 gap-3 mb-6">
+            <button
+              type="button"
+              onClick={() => setMode("video")}
+              className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-colors text-left ${
+                mode === "video"
+                  ? "border-primary-500 bg-primary-50"
+                  : "border-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center flex-shrink-0">
+                <Youtube className="h-5 w-5 text-red-500" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm text-slate-900">Video workout</p>
+                <p className="text-xs text-slate-500">Follow-along YouTube video</p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("structured")}
+              className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-colors text-left ${
+                mode === "structured"
+                  ? "border-emerald-500 bg-emerald-50"
+                  : "border-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center flex-shrink-0">
+                <Layers className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm text-slate-900">Structured gym day</p>
+                <p className="text-xs text-slate-500">Exercises, sets, reps, supersets</p>
+              </div>
+            </button>
+          </div>
+
+          {mode === "structured" ? (
+            <div className="space-y-5">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Day Name *
+                </label>
+                <input
+                  type="text"
+                  value={structuredTitle}
+                  onChange={(e) => setStructuredTitle(e.target.value)}
+                  required
+                  placeholder={`Day ${dayNumber} - Upper Body`}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Notes (optional)
+                </label>
+                <textarea
+                  value={structuredNotes}
+                  onChange={(e) => setStructuredNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Coach notes for this day"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors resize-none"
+                />
+              </div>
+
+              <ExerciseListBuilder
+                exercises={exercises || []}
+                value={builderRows}
+                onChange={setBuilderRows}
+              />
+            </div>
+          ) : (
           <div className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -622,6 +824,7 @@ function QuickAddDialog({
               />
             </div>
           </div>
+          )}
         </form>
 
         {/* Footer */}
@@ -635,7 +838,13 @@ function QuickAddDialog({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={saving || uploading || !formData.title || !formData.youtube_url}
+            disabled={
+              saving ||
+              uploading ||
+              (mode === "video"
+                ? !formData.title || !formData.youtube_url
+                : !structuredTitle || builderRows.length === 0)
+            }
             className="px-6 py-2.5 rounded-xl bg-primary-500 hover:bg-primary-600 text-white font-semibold transition-colors disabled:opacity-50"
           >
             {saving ? "Creating..." : `Add Day #${dayNumber}`}
