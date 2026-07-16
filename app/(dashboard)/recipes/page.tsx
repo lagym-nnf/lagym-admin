@@ -83,7 +83,7 @@ export default function RecipesPage() {
         .select("*")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as Recipe[];
+      return data as unknown as Recipe[];
     },
   });
 

@@ -63,7 +63,7 @@ export default function AnalyticsPage() {
       ).length || 0;
 
       const trialUsers = profiles?.filter(
-        (p) => p.subscription_status === "trialing" ||
+        (p) => p.subscription_status === "trial" ||
         (p.trial_end_date && new Date(p.trial_end_date) > now)
       ).length || 0;
 
