@@ -503,6 +503,8 @@ export interface Database {
           sequence_order: number;
           sets: number;
           reps: number;
+          reps_max: number | null;
+          rep_unit: "reps" | "seconds";
           duration_seconds: number | null;
           rest_seconds: number;
           notes: string | null;
@@ -518,6 +520,8 @@ export interface Database {
           sequence_order?: number;
           sets?: number;
           reps?: number;
+          reps_max?: number | null;
+          rep_unit?: "reps" | "seconds";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
@@ -533,6 +537,8 @@ export interface Database {
           sequence_order?: number;
           sets?: number;
           reps?: number;
+          reps_max?: number | null;
+          rep_unit?: "reps" | "seconds";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
@@ -723,6 +729,8 @@ export interface Database {
           sequence_order: number;
           sets: number | null;
           reps: number | null;
+          reps_max: number | null;
+          rep_unit: "reps" | "seconds";
           duration_seconds: number | null;
           rest_seconds: number;
           notes: string | null;
@@ -737,6 +745,8 @@ export interface Database {
           sequence_order: number;
           sets?: number | null;
           reps?: number | null;
+          reps_max?: number | null;
+          rep_unit?: "reps" | "seconds";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
@@ -751,6 +761,8 @@ export interface Database {
           sequence_order?: number;
           sets?: number | null;
           reps?: number | null;
+          reps_max?: number | null;
+          rep_unit?: "reps" | "seconds";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;

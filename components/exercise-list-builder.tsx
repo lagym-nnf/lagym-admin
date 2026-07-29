@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +24,8 @@ export type BuilderExercise = {
   exercise: Exercise;
   sets: number;
   reps: number;
+  reps_max: number | null; // upper bound when a range like 10-15 is set
+  rep_unit: "reps" | "seconds"; // what the reps value counts (seconds for timed holds like planks)
   duration_seconds: number | null;
   rest_seconds: number;
   notes: string;
@@ -61,6 +63,8 @@ export function toBuilderExercises(
     exercise?: Exercise | null;
     sets: number | null;
     reps: number | null;
+    reps_max?: number | null;
+    rep_unit?: "reps" | "seconds" | null;
     duration_seconds?: number | null;
     rest_seconds: number | null;
     notes?: string | null;
@@ -76,6 +80,8 @@ export function toBuilderExercises(
       exercise: r.exercise as Exercise,
       sets: r.sets ?? 3,
       reps: r.reps ?? 12,
+      reps_max: r.reps_max ?? null,
+      rep_unit: r.rep_unit ?? "reps",
       duration_seconds: r.duration_seconds ?? null,
       rest_seconds: r.rest_seconds ?? 60,
       notes: r.notes || "",
@@ -112,6 +118,8 @@ export function ExerciseListBuilder({
         exercise,
         sets: 3,
         reps: 12,
+        reps_max: null,
+        rep_unit: "reps",
         duration_seconds: null,
         rest_seconds: 60,
         notes: "",
@@ -268,6 +276,52 @@ export function ExerciseListBuilder({
   );
 }
 
+// Reps (or seconds for timed exercises like planks): accepts a single number
+// ("12") or a range ("10-15"). While typing, the last valid value stays
+// committed; the text normalizes on blur.
+function RepsInput({
+  reps,
+  repsMax,
+  onCommit,
+}: {
+  reps: number;
+  repsMax: number | null;
+  onCommit: (reps: number, repsMax: number | null) => void;
+}) {
+  const format = (r: number, m: number | null) =>
+    m != null ? `${r}-${m}` : `${r}`;
+  const [text, setText] = useState(format(reps, repsMax));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(format(reps, repsMax));
+  }, [reps, repsMax, focused]);
+
+  const handleChange = (raw: string) => {
+    setText(raw);
+    const match = raw.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!match) return;
+    const lo = parseInt(match[1], 10);
+    const hi = match[2] ? parseInt(match[2], 10) : null;
+    if (lo < 1) return;
+    if (hi == null || hi === lo) onCommit(lo, null);
+    else onCommit(Math.min(lo, hi), Math.max(lo, hi));
+  };
+
+  return (
+    <Input
+      value={text}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onChange={(e) => handleChange(e.target.value)}
+      className="w-16 h-8 text-center"
+      title='Reps or seconds — a number ("12") or a range ("10-15")'
+      placeholder="10-15"
+      inputMode="numeric"
+    />
+  );
+}
+
 function LinkToggle({
   linked,
   onClick,
@@ -364,13 +418,27 @@ function ExerciseRow({
           className="w-14 h-8 text-center"
         />
         <span className="text-xs text-muted-foreground">×</span>
-        <Input
-          type="number"
-          min={1}
-          value={row.reps}
-          onChange={(e) => onUpdate({ reps: parseInt(e.target.value) || 1 })}
-          className="w-14 h-8 text-center"
+        <RepsInput
+          reps={row.reps}
+          repsMax={row.reps_max}
+          onCommit={(reps, reps_max) => onUpdate({ reps, reps_max })}
         />
+        <button
+          type="button"
+          title="Toggle between repetitions and seconds (for timed holds like planks)"
+          onClick={() =>
+            onUpdate({
+              rep_unit: row.rep_unit === "seconds" ? "reps" : "seconds",
+            })
+          }
+          className={`h-8 px-1.5 rounded-md text-[10px] font-semibold transition-colors ${
+            row.rep_unit === "seconds"
+              ? "bg-primary/10 text-primary hover:bg-primary/20"
+              : "text-muted-foreground hover:bg-slate-200"
+          }`}
+        >
+          {row.rep_unit === "seconds" ? "sec" : "reps"}
+        </button>
         <Input
           type="number"
           min={0}

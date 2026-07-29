@@ -67,6 +67,8 @@ type ProgramDayExercise = {
   sequence_order: number;
   sets: number;
   reps: number;
+  reps_max?: number | null;
+  rep_unit?: "reps" | "seconds" | null;
   rest_seconds: number;
   notes?: string | null;
   superset_group?: number | null;
@@ -345,6 +347,8 @@ export default function EditProgramPage() {
           sequence_order: i + 1,
           sets: row.sets,
           reps: row.reps,
+          reps_max: row.reps_max,
+          rep_unit: row.rep_unit,
           duration_seconds: row.duration_seconds,
           rest_seconds: row.rest_seconds,
           notes: row.notes || null,

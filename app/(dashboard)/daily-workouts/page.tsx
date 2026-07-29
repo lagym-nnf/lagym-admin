@@ -626,6 +626,8 @@ function QuickAddDialog({
               sequence_order: i + 1,
               sets: row.sets,
               reps: row.reps,
+              reps_max: row.reps_max,
+              rep_unit: row.rep_unit,
               duration_seconds: row.duration_seconds,
               rest_seconds: row.rest_seconds,
               notes: row.notes || null,

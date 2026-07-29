@@ -213,6 +213,8 @@ export default function EditWorkoutPage() {
             sequence_order: index + 1,
             sets: ex.sets,
             reps: ex.reps,
+            reps_max: ex.reps_max,
+            rep_unit: ex.rep_unit,
             duration_seconds: ex.duration_seconds,
             rest_seconds: ex.rest_seconds,
             notes: ex.notes || null,
