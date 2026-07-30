@@ -25,6 +25,7 @@ import { ImageUpload } from "@/components/ui/image-upload";
 import {
   ExerciseListBuilder,
   computeSupersetGroups,
+  toBuilderExercises,
   type BuilderExercise,
 } from "@/components/exercise-list-builder";
 
@@ -45,6 +46,7 @@ export default function DailyWorkoutsPage() {
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [editingDay, setEditingDay] = useState<ProgramWorkout | null>(null);
   const queryClient = useQueryClient();
   const supabase = createClient();
 
@@ -218,6 +220,7 @@ export default function DailyWorkoutsPage() {
                   key={pw.id}
                   programWorkout={pw}
                   onDelete={() => setDeleteId(pw.id)}
+                  onEdit={() => setEditingDay(pw)}
                 />
               ))}
             </div>
@@ -351,6 +354,18 @@ export default function DailyWorkoutsPage() {
         />
       )}
 
+      {/* Edit Gym Day Dialog */}
+      {editingDay && (
+        <EditGymDayDialog
+          programWorkout={editingDay}
+          onClose={() => setEditingDay(null)}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["program-workouts", selectedProgram] });
+            setEditingDay(null);
+          }}
+        />
+      )}
+
       {/* Delete Confirmation Modal */}
       {deleteId && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -386,9 +401,11 @@ export default function DailyWorkoutsPage() {
 function WorkoutCard({
   programWorkout,
   onDelete,
+  onEdit,
 }: {
   programWorkout: ProgramWorkout;
   onDelete: () => void;
+  onEdit: () => void;
 }) {
   // Structured gym day: no linked workout, exercises attached directly
   if (!programWorkout.workout) {
@@ -414,12 +431,20 @@ function WorkoutCard({
             <h3 className="font-semibold text-slate-900 line-clamp-2">
               {programWorkout.custom_title || `Day ${programWorkout.sequence_number}`}
             </h3>
-            <button
-              onClick={onDelete}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button
+                onClick={onEdit}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-primary-500 hover:bg-primary-50 transition-colors"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                onClick={onDelete}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <div className="flex items-center gap-3 text-sm text-slate-500 mt-2">
             <span className="flex items-center gap-1">
@@ -499,6 +524,179 @@ function WorkoutCard({
         <p className="text-xs text-slate-400 mt-2">
           Added {formatDate(programWorkout.created_at || new Date().toISOString())}
         </p>
+      </div>
+    </div>
+  );
+}
+
+function EditGymDayDialog({
+  programWorkout,
+  onClose,
+  onSuccess,
+}: {
+  programWorkout: ProgramWorkout;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const supabase = createClient();
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState(
+    programWorkout.custom_title || `Day ${programWorkout.sequence_number}`
+  );
+  const [notes, setNotes] = useState(programWorkout.notes || "");
+  const [builderRows, setBuilderRows] = useState<BuilderExercise[]>(() =>
+    toBuilderExercises(
+      [...(programWorkout.program_day_exercises || [])].sort(
+        (a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0)
+      ) as any
+    )
+  );
+
+  const { data: exercises } = useQuery({
+    queryKey: ["exercises"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("exercises")
+        .select("*")
+        .order("name");
+      if (error) throw error;
+      return data as Exercise[];
+    },
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+
+    try {
+      const { error: pwError } = await (supabase
+        .from("program_workouts") as any)
+        .update({
+          custom_title: title,
+          notes: notes || null,
+        })
+        .eq("id", programWorkout.id);
+
+      if (pwError) throw pwError;
+
+      // Supersets are defined across the whole list, so saving replaces the
+      // day's exercise rows in one go (nothing references their ids elsewhere).
+      const { error: deleteError } = await (supabase
+        .from("program_day_exercises") as any)
+        .delete()
+        .eq("program_workout_id", programWorkout.id);
+
+      if (deleteError) throw deleteError;
+
+      const groups = computeSupersetGroups(builderRows);
+      const { error: insertError } = await (supabase
+        .from("program_day_exercises") as any)
+        .insert(
+          builderRows.map((row, i) => ({
+            program_workout_id: programWorkout.id,
+            exercise_id: row.exercise.id,
+            sequence_order: i + 1,
+            sets: row.sets,
+            reps: row.reps,
+            reps_max: row.reps_max,
+            rep_unit: row.rep_unit,
+            duration_seconds: row.duration_seconds,
+            rest_seconds: row.rest_seconds,
+            notes: row.notes || null,
+            superset_group: groups[i],
+            set_type: row.set_type,
+            dropset_count:
+              row.set_type === "dropset" ? row.dropset_count : null,
+          }))
+        );
+
+      if (insertError) throw insertError;
+
+      onSuccess();
+    } catch (error) {
+      console.error("Error updating gym day:", error);
+      alert("Error updating gym day. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">
+              Edit Day #{programWorkout.sequence_number}
+            </h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Structured gym day
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6">
+          <div className="space-y-5">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Day Name *
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+                placeholder={`Day ${programWorkout.sequence_number} - Upper Body`}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Notes (optional)
+              </label>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                placeholder="Coach notes for this day"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none transition-colors resize-none"
+              />
+            </div>
+
+            <ExerciseListBuilder
+              exercises={exercises || []}
+              value={builderRows}
+              onChange={setBuilderRows}
+            />
+          </div>
+        </form>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200 bg-slate-50">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-100 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSubmit}
+            disabled={saving || !title || builderRows.length === 0}
+            className="px-6 py-2.5 rounded-xl bg-primary-500 hover:bg-primary-600 text-white font-semibold transition-colors disabled:opacity-50"
+          >
+            {saving ? "Saving..." : "Save Changes"}
+          </button>
+        </div>
       </div>
     </div>
   );
