@@ -25,7 +25,7 @@ export type BuilderExercise = {
   sets: number;
   reps: number;
   reps_max: number | null; // upper bound when a range like 10-15 is set
-  rep_unit: "reps" | "seconds"; // what the reps value counts (seconds for timed holds like planks)
+  rep_unit: "reps" | "seconds" | "meters"; // what the reps value counts (seconds for timed holds, meters for distance)
   duration_seconds: number | null;
   rest_seconds: number;
   notes: string;
@@ -64,7 +64,7 @@ export function toBuilderExercises(
     sets: number | null;
     reps: number | null;
     reps_max?: number | null;
-    rep_unit?: "reps" | "seconds" | null;
+    rep_unit?: "reps" | "seconds" | "meters" | null;
     duration_seconds?: number | null;
     rest_seconds: number | null;
     notes?: string | null;
@@ -276,7 +276,7 @@ export function ExerciseListBuilder({
   );
 }
 
-// Reps (or seconds for timed exercises like planks): accepts a single number
+// Reps (or seconds/meters, per the unit toggle): accepts a single number
 // ("12") or a range ("10-15"). While typing, the last valid value stays
 // committed; the text normalizes on blur.
 function RepsInput({
@@ -315,7 +315,7 @@ function RepsInput({
       onBlur={() => setFocused(false)}
       onChange={(e) => handleChange(e.target.value)}
       className="w-16 h-8 text-center"
-      title='Reps or seconds — a number ("12") or a range ("10-15")'
+      title='Reps, seconds, or meters — a number ("12") or a range ("10-15")'
       placeholder="10-15"
       inputMode="numeric"
     />
@@ -425,19 +425,28 @@ function ExerciseRow({
         />
         <button
           type="button"
-          title="Toggle between repetitions and seconds (for timed holds like planks)"
+          title="Cycle the unit: repetitions, seconds (timed holds like planks), or meters (distance like sled pushes)"
           onClick={() =>
             onUpdate({
-              rep_unit: row.rep_unit === "seconds" ? "reps" : "seconds",
+              rep_unit:
+                row.rep_unit === "reps"
+                  ? "seconds"
+                  : row.rep_unit === "seconds"
+                    ? "meters"
+                    : "reps",
             })
           }
           className={`h-8 px-1.5 rounded-md text-[10px] font-semibold transition-colors ${
-            row.rep_unit === "seconds"
+            row.rep_unit !== "reps"
               ? "bg-primary/10 text-primary hover:bg-primary/20"
               : "text-muted-foreground hover:bg-slate-200"
           }`}
         >
-          {row.rep_unit === "seconds" ? "sec" : "reps"}
+          {row.rep_unit === "seconds"
+            ? "sec"
+            : row.rep_unit === "meters"
+              ? "m"
+              : "reps"}
         </button>
         <Input
           type="number"

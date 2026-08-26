@@ -68,7 +68,7 @@ type ProgramDayExercise = {
   sets: number;
   reps: number;
   reps_max?: number | null;
-  rep_unit?: "reps" | "seconds" | null;
+  rep_unit?: "reps" | "seconds" | "meters" | null;
   rest_seconds: number;
   notes?: string | null;
   superset_group?: number | null;

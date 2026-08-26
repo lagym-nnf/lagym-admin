@@ -504,7 +504,7 @@ export interface Database {
           sets: number;
           reps: number;
           reps_max: number | null;
-          rep_unit: "reps" | "seconds";
+          rep_unit: "reps" | "seconds" | "meters";
           duration_seconds: number | null;
           rest_seconds: number;
           notes: string | null;
@@ -521,7 +521,7 @@ export interface Database {
           sets?: number;
           reps?: number;
           reps_max?: number | null;
-          rep_unit?: "reps" | "seconds";
+          rep_unit?: "reps" | "seconds" | "meters";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
@@ -538,7 +538,7 @@ export interface Database {
           sets?: number;
           reps?: number;
           reps_max?: number | null;
-          rep_unit?: "reps" | "seconds";
+          rep_unit?: "reps" | "seconds" | "meters";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
@@ -730,7 +730,7 @@ export interface Database {
           sets: number | null;
           reps: number | null;
           reps_max: number | null;
-          rep_unit: "reps" | "seconds";
+          rep_unit: "reps" | "seconds" | "meters";
           duration_seconds: number | null;
           rest_seconds: number;
           notes: string | null;
@@ -746,7 +746,7 @@ export interface Database {
           sets?: number | null;
           reps?: number | null;
           reps_max?: number | null;
-          rep_unit?: "reps" | "seconds";
+          rep_unit?: "reps" | "seconds" | "meters";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
@@ -762,7 +762,7 @@ export interface Database {
           sets?: number | null;
           reps?: number | null;
           reps_max?: number | null;
-          rep_unit?: "reps" | "seconds";
+          rep_unit?: "reps" | "seconds" | "meters";
           duration_seconds?: number | null;
           rest_seconds?: number;
           notes?: string | null;
