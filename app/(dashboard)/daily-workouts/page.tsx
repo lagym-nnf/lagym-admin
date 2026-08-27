@@ -607,6 +607,7 @@ function EditGymDayDialog({
             set_type: row.set_type,
             dropset_count:
               row.set_type === "dropset" ? row.dropset_count : null,
+              rep_scheme: row.set_type === "rep_dropset" ? row.rep_scheme : null,
           }))
         );
 
@@ -833,6 +834,7 @@ function QuickAddDialog({
               set_type: row.set_type,
               dropset_count:
                 row.set_type === "dropset" ? row.dropset_count : null,
+                rep_scheme: row.set_type === "rep_dropset" ? row.rep_scheme : null,
             }))
           );
 

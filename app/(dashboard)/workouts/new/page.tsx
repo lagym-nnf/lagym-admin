@@ -127,6 +127,7 @@ export default function NewWorkoutPage() {
           superset_group: groups[index],
           set_type: ex.set_type,
           dropset_count: ex.set_type === "dropset" ? ex.dropset_count : null,
+            rep_scheme: ex.set_type === "rep_dropset" ? ex.rep_scheme : null,
         }));
 
         const { error: exercisesError } = await (supabase

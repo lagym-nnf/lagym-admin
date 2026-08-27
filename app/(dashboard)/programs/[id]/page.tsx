@@ -68,12 +68,14 @@ type ProgramDayExercise = {
   sets: number;
   reps: number;
   reps_max?: number | null;
-  rep_unit?: "reps" | "seconds" | "meters" | null;
+  rep_unit?: "reps" | "seconds" | "meters" | "calories" | "minutes" | null;
+  duration_seconds?: number | null;
   rest_seconds: number;
   notes?: string | null;
   superset_group?: number | null;
-  set_type?: "normal" | "dropset";
+  set_type?: "normal" | "dropset" | "amrap" | "emom" | "on_time" | "rep_dropset";
   dropset_count?: number | null;
+  rep_scheme?: string | null;
 };
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -355,6 +357,7 @@ export default function EditProgramPage() {
           superset_group: groups[i],
           set_type: row.set_type,
           dropset_count: row.set_type === "dropset" ? row.dropset_count : null,
+          rep_scheme: row.set_type === "rep_dropset" ? row.rep_scheme : null,
         }))
       );
 

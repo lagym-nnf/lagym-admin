@@ -25,13 +25,14 @@ export type BuilderExercise = {
   sets: number;
   reps: number;
   reps_max: number | null; // upper bound when a range like 10-15 is set
-  rep_unit: "reps" | "seconds" | "meters"; // what the reps value counts (seconds for timed holds, meters for distance)
+  rep_unit: "reps" | "seconds" | "meters" | "calories" | "minutes"; // what the reps value counts (seconds for timed holds, meters for distance)
   duration_seconds: number | null;
   rest_seconds: number;
   notes: string;
   linkedWithPrevious: boolean; // superset chain with the row above
-  set_type: "normal" | "dropset";
+  set_type: "normal" | "dropset" | "amrap" | "emom" | "on_time" | "rep_dropset";
   dropset_count: number | null;
+  rep_scheme: string | null; // descending reps like "21-15-9" for rep_dropset
 };
 
 // Maximal runs of >=2 rows connected via linkedWithPrevious share an
@@ -64,13 +65,14 @@ export function toBuilderExercises(
     sets: number | null;
     reps: number | null;
     reps_max?: number | null;
-    rep_unit?: "reps" | "seconds" | "meters" | null;
+    rep_unit?: "reps" | "seconds" | "meters" | "calories" | "minutes" | null;
     duration_seconds?: number | null;
     rest_seconds: number | null;
     notes?: string | null;
     superset_group?: number | null;
-    set_type?: "normal" | "dropset";
+    set_type?: "normal" | "dropset" | "amrap" | "emom" | "on_time" | "rep_dropset";
     dropset_count?: number | null;
+    rep_scheme?: string | null;
   }>
 ): BuilderExercise[] {
   return dbRows
@@ -91,6 +93,7 @@ export function toBuilderExercises(
         arr[i - 1].superset_group === r.superset_group,
       set_type: r.set_type || "normal",
       dropset_count: r.dropset_count ?? null,
+      rep_scheme: r.rep_scheme ?? null,
     }));
 }
 
@@ -126,6 +129,7 @@ export function ExerciseListBuilder({
         linkedWithPrevious: false,
         set_type: "normal",
         dropset_count: null,
+        rep_scheme: null,
       },
     ]);
     setSearch("");
@@ -373,6 +377,20 @@ function ExerciseRow({
   onRemove: () => void;
 }) {
   const isDropset = row.set_type === "dropset";
+  const isRepDropset = row.set_type === "rep_dropset";
+  const isAmrap = row.set_type === "amrap";
+  const isEmom = row.set_type === "emom";
+  const specialLabel = isDropset
+    ? `DROPSET${row.dropset_count ? ` ×${row.dropset_count}` : ""}`
+    : isRepDropset
+      ? `DROPSET ${row.rep_scheme || "21-15-9"}`
+      : isAmrap
+        ? `AMRAP ${Math.round((row.duration_seconds ?? 600) / 60)} min`
+        : isEmom
+          ? `EMOM ${row.sets} min × ${row.reps}`
+          : row.set_type === "on_time"
+            ? "ON TIME"
+            : null;
 
   return (
     <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
@@ -396,10 +414,10 @@ function ExerciseRow({
       </div>
       <div className="flex-1 min-w-0">
         <p className="font-medium text-sm truncate">{row.exercise.name}</p>
-        {isDropset && (
+        {specialLabel && (
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-orange-600">
             <TrendingDown className="h-3 w-3" />
-            DROPSET{row.dropset_count ? ` ×${row.dropset_count}` : ""}
+            {specialLabel}
           </span>
         )}
         <input
@@ -410,72 +428,131 @@ function ExerciseRow({
         />
       </div>
       <div className="flex items-center gap-1.5">
-        <Input
-          type="number"
-          min={1}
-          value={row.sets}
-          onChange={(e) => onUpdate({ sets: parseInt(e.target.value) || 1 })}
-          className="w-14 h-8 text-center"
-        />
-        <span className="text-xs text-muted-foreground">×</span>
-        <RepsInput
-          reps={row.reps}
-          repsMax={row.reps_max}
-          onCommit={(reps, reps_max) => onUpdate({ reps, reps_max })}
-        />
-        <button
-          type="button"
-          title="Cycle the unit: repetitions, seconds (timed holds like planks), or meters (distance like sled pushes)"
-          onClick={() =>
+        {isAmrap ? (
+          <>
+            <Input
+              type="number"
+              min={1}
+              value={Math.round((row.duration_seconds ?? 600) / 60)}
+              onChange={(e) =>
+                onUpdate({
+                  duration_seconds: (parseInt(e.target.value) || 1) * 60,
+                })
+              }
+              className="w-14 h-8 text-center"
+              title="Time cap in minutes"
+            />
+            <span className="text-xs text-muted-foreground">min cap</span>
+          </>
+        ) : isRepDropset ? (
+          <Input
+            value={row.rep_scheme ?? ""}
+            onChange={(e) =>
+              onUpdate({ rep_scheme: e.target.value.replace(/[^\d-]/g, "") })
+            }
+            placeholder="21-15-9"
+            className="w-28 h-8 text-center"
+            title="Descending reps separated by dashes, e.g. 21-15-9"
+          />
+        ) : (
+          <>
+            <Input
+              type="number"
+              min={1}
+              value={row.sets}
+              onChange={(e) => onUpdate({ sets: parseInt(e.target.value) || 1 })}
+              className="w-14 h-8 text-center"
+              title={isEmom ? "Total minutes (one round every minute)" : "Sets"}
+            />
+            <span className="text-xs text-muted-foreground">
+              {isEmom ? "min ×" : "×"}
+            </span>
+            <RepsInput
+              reps={row.reps}
+              repsMax={row.reps_max}
+              onCommit={(reps, reps_max) => onUpdate({ reps, reps_max })}
+            />
+            <button
+              type="button"
+              title="Cycle the unit: repetitions, seconds (timed holds like planks), meters (distance like sled pushes), calories (cardio machines), or minutes"
+              onClick={() =>
+                onUpdate({
+                  rep_unit:
+                    row.rep_unit === "reps"
+                      ? "seconds"
+                      : row.rep_unit === "seconds"
+                        ? "meters"
+                        : row.rep_unit === "meters"
+                          ? "calories"
+                          : row.rep_unit === "calories"
+                            ? "minutes"
+                            : "reps",
+                })
+              }
+              className={`h-8 px-1.5 rounded-md text-[10px] font-semibold transition-colors ${
+                row.rep_unit !== "reps"
+                  ? "bg-primary/10 text-primary hover:bg-primary/20"
+                  : "text-muted-foreground hover:bg-slate-200"
+              }`}
+            >
+              {row.rep_unit === "seconds"
+                ? "sec"
+                : row.rep_unit === "meters"
+                  ? "m"
+                  : row.rep_unit === "calories"
+                    ? "cal"
+                    : row.rep_unit === "minutes"
+                      ? "min"
+                      : "reps"}
+            </button>
+          </>
+        )}
+        {!isEmom && !isAmrap && (
+          <>
+            <Input
+              type="number"
+              min={0}
+              value={row.rest_seconds}
+              onChange={(e) =>
+                onUpdate({ rest_seconds: parseInt(e.target.value) || 0 })
+              }
+              className="w-16 h-8 text-center"
+            />
+            <span className="text-xs text-muted-foreground">s</span>
+          </>
+        )}
+        <select
+          value={row.set_type}
+          onChange={(e) => {
+            const set_type = e.target.value as BuilderExercise["set_type"];
             onUpdate({
-              rep_unit:
-                row.rep_unit === "reps"
-                  ? "seconds"
-                  : row.rep_unit === "seconds"
-                    ? "meters"
-                    : "reps",
-            })
-          }
-          className={`h-8 px-1.5 rounded-md text-[10px] font-semibold transition-colors ${
-            row.rep_unit !== "reps"
-              ? "bg-primary/10 text-primary hover:bg-primary/20"
-              : "text-muted-foreground hover:bg-slate-200"
+              set_type,
+              dropset_count:
+                set_type === "dropset" ? (row.dropset_count ?? 2) : null,
+              rep_scheme:
+                set_type === "rep_dropset"
+                  ? row.rep_scheme || "21-15-9"
+                  : null,
+              duration_seconds:
+                set_type === "amrap"
+                  ? (row.duration_seconds ?? 600)
+                  : row.duration_seconds,
+            });
+          }}
+          title="Set type: normal / dropset (drop the weight) / 21-15-9 (drop the reps) / AMRAP (as many reps as possible in the time cap) / EMOM (reps at the top of every minute, rest of the minute is rest) / on time (finish as fast as possible)"
+          className={`h-8 rounded-md border-0 px-1 text-[10px] font-semibold outline-none transition-colors ${
+            row.set_type !== "normal"
+              ? "bg-orange-100 text-orange-600"
+              : "bg-transparent text-muted-foreground hover:bg-slate-200"
           }`}
         >
-          {row.rep_unit === "seconds"
-            ? "sec"
-            : row.rep_unit === "meters"
-              ? "m"
-              : "reps"}
-        </button>
-        <Input
-          type="number"
-          min={0}
-          value={row.rest_seconds}
-          onChange={(e) =>
-            onUpdate({ rest_seconds: parseInt(e.target.value) || 0 })
-          }
-          className="w-16 h-8 text-center"
-        />
-        <span className="text-xs text-muted-foreground">s</span>
-        <button
-          type="button"
-          title={isDropset ? "Remove dropset" : "Mark as dropset"}
-          onClick={() =>
-            onUpdate(
-              isDropset
-                ? { set_type: "normal", dropset_count: null }
-                : { set_type: "dropset", dropset_count: 2 }
-            )
-          }
-          className={`p-1.5 rounded-lg transition-colors ${
-            isDropset
-              ? "bg-orange-100 text-orange-600 hover:bg-orange-200"
-              : "text-muted-foreground hover:bg-orange-50 hover:text-orange-600"
-          }`}
-        >
-          <TrendingDown className="h-4 w-4" />
-        </button>
+          <option value="normal">normal</option>
+          <option value="dropset">dropset</option>
+          <option value="rep_dropset">21-15-9</option>
+          <option value="amrap">AMRAP</option>
+          <option value="emom">EMOM</option>
+          <option value="on_time">on time</option>
+        </select>
         {isDropset && (
           <Input
             type="number"
