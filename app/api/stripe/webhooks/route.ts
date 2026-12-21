@@ -3,6 +3,60 @@ import { stripe } from "@/lib/stripe/client";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import Stripe from "stripe";
 
+type ServiceRoleClient = Awaited<ReturnType<typeof createServiceRoleClient>>;
+
+/**
+ * Mirror the Stripe subscription state onto the profiles row. The Flutter
+ * app (web, and mobile when RevenueCat is unconfigured) derives access from
+ * profiles.subscription_status / trial_end_date / subscription_end_date,
+ * so this is what actually gates the app.
+ *
+ * profiles.subscription_status live CHECK allows:
+ * 'active' | 'trial' | 'expired' | 'cancelled'.
+ */
+async function syncProfileSubscription(
+  supabase: ServiceRoleClient,
+  userId: string,
+  subscription: Stripe.Subscription
+) {
+  let status: "active" | "trial" | "expired" | "cancelled";
+  switch (subscription.status) {
+    case "trialing":
+      status = "trial";
+      break;
+    case "active":
+    case "past_due": // keep access during Stripe's dunning retries
+      status = "active";
+      break;
+    case "canceled":
+      status = "cancelled";
+      break;
+    case "incomplete":
+      return; // initial payment still in flight — don't touch the profile
+    default: // unpaid, incomplete_expired, paused
+      status = "expired";
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      subscription_status: status,
+      subscription_tier:
+        status === "active" || status === "trial" ? "premium" : "free",
+      trial_end_date: subscription.trial_end
+        ? new Date(subscription.trial_end * 1000).toISOString()
+        : null,
+      subscription_end_date: new Date(
+        subscription.current_period_end * 1000
+      ).toISOString(),
+    })
+    .eq("id", userId);
+
+  if (error) {
+    console.error(`Failed to sync profile ${userId}:`, error);
+  }
+}
+
 export async function POST(request: NextRequest) {
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
@@ -68,8 +122,28 @@ export async function POST(request: NextRequest) {
         break;
       }
 
-      case "checkout.session.completed": {
+      case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded": {
         const session = event.data.object as Stripe.Checkout.Session;
+
+        // Shop (one-time payment) checkout on web. payment_status can be
+        // "unpaid" on completed for async methods — those get fulfilled by
+        // the later async_payment_succeeded event.
+        if (session.mode === "payment") {
+          const orderId = session.metadata?.order_id;
+          if (orderId && session.payment_status === "paid") {
+            await supabase
+              .from("orders")
+              .update({
+                status: "paid",
+                paid_at: new Date().toISOString(),
+              })
+              .eq("id", orderId);
+
+            console.log(`Order ${orderId} marked as paid (Checkout)`);
+          }
+          break;
+        }
 
         if (session.mode === "subscription" && session.subscription) {
           const userId = session.metadata?.user_id;
@@ -100,14 +174,37 @@ export async function POST(request: NextRequest) {
                 onConflict: "user_id",
               });
 
+            await syncProfileSubscription(supabase, userId, subscription);
+
             console.log(`Subscription created/updated for user ${userId}`);
           }
         }
         break;
       }
 
+      case "checkout.session.async_payment_failed": {
+        const session = event.data.object as Stripe.Checkout.Session;
+        const orderId = session.metadata?.order_id;
+
+        if (session.mode === "payment" && orderId) {
+          await supabase
+            .from("orders")
+            .update({ status: "failed" })
+            .eq("id", orderId);
+
+          console.log(`Order ${orderId} marked as failed (Checkout)`);
+        }
+        break;
+      }
+
       case "customer.subscription.updated": {
-        const subscription = event.data.object as Stripe.Subscription;
+        // The endpoint delivers snapshot payloads on a newer API version
+        // than the pinned SDK (current_period_* moved off the subscription
+        // object there), so re-fetch through the SDK to get the shapes
+        // this handler expects.
+        const subscription = await stripe.subscriptions.retrieve(
+          (event.data.object as Stripe.Subscription).id
+        );
         const userId = subscription.metadata?.user_id;
 
         if (userId) {
@@ -125,13 +222,19 @@ export async function POST(request: NextRequest) {
             })
             .eq("user_id", userId);
 
+          await syncProfileSubscription(supabase, userId, subscription);
+
           console.log(`Subscription updated for user ${userId}`);
         }
         break;
       }
 
       case "customer.subscription.deleted": {
-        const subscription = event.data.object as Stripe.Subscription;
+        // Same API-version mismatch as above; retrieve works for
+        // canceled subscriptions too.
+        const subscription = await stripe.subscriptions.retrieve(
+          (event.data.object as Stripe.Subscription).id
+        );
         const userId = subscription.metadata?.user_id;
 
         if (userId) {
@@ -144,6 +247,8 @@ export async function POST(request: NextRequest) {
             })
             .eq("user_id", userId);
 
+          await syncProfileSubscription(supabase, userId, subscription);
+
           console.log(`Subscription canceled for user ${userId}`);
         }
         break;
@@ -151,7 +256,11 @@ export async function POST(request: NextRequest) {
 
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscriptionId = invoice.subscription as string;
+        // invoice.subscription moved to parent.subscription_details on
+        // newer API versions — support both payload shapes.
+        const subscriptionId = (invoice.subscription ??
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (invoice as any).parent?.subscription_details?.subscription) as string;
 
         if (subscriptionId) {
           const subscription = await stripe.subscriptions.retrieve(subscriptionId);

@@ -87,11 +87,21 @@ export async function POST(request: NextRequest) {
         .eq("id", user.id);
     }
 
-    // Create Stripe Checkout Session for subscription
+    // Only first-time subscribers get the free trial — a returning
+    // customer who canceled earlier would otherwise re-trial forever.
+    const { data: priorSubscription } = await supabase
+      .from("user_subscriptions")
+      .select("id")
+      .eq("user_id", user.id)
+      .not("stripe_subscription_id", "is", null)
+      .maybeSingle();
+
+    // Create Stripe Checkout Session for subscription.
+    // payment_method_types is intentionally omitted so Stripe picks
+    // eligible payment methods dynamically from Dashboard settings.
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "subscription",
-      payment_method_types: ["card"],
       line_items: [
         {
           price: plan.stripe_price_id,
@@ -106,6 +116,7 @@ export async function POST(request: NextRequest) {
         plan_name: plan.name,
       },
       subscription_data: {
+        ...(priorSubscription ? {} : { trial_period_days: 3 }),
         metadata: {
           user_id: user.id,
           plan_id: plan.id,
