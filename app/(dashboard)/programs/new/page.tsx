@@ -29,6 +29,7 @@ export default function NewProgramPage() {
     thumbnail_url: "",
     is_premium: false,
     is_active: true,
+    price: 0,
   });
 
   const { data: categories } = useQuery({
@@ -67,6 +68,7 @@ export default function NewProgramPage() {
         thumbnail_url: formData.thumbnail_url || null,
         is_premium: formData.is_premium,
         is_active: formData.is_active,
+        price: formData.price || 0,
       });
 
       if (error) throw error;
@@ -271,6 +273,26 @@ export default function NewProgramPage() {
                   onUploading={setUploading}
                   aspectRatio="16/9"
                 />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Price (EUR)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={formData.price}
+                  onChange={(e) =>
+                    setFormData({ ...formData, price: parseFloat(e.target.value) || 0 })
+                  }
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 outline-none"
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  0 = included in the membership. A price above 0 locks the
+                  program until the user buys it.
+                </p>
               </div>
 
               <div className="flex items-center gap-6 pt-2">

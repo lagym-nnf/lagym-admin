@@ -411,6 +411,7 @@ export interface Database {
           total_workouts: number | null;
           is_premium: boolean;
           is_active: boolean;
+          price: number;
           created_at: string;
         };
         Insert: {
@@ -427,6 +428,7 @@ export interface Database {
           total_workouts?: number | null;
           is_premium?: boolean;
           is_active?: boolean;
+          price?: number;
           created_at?: string;
         };
         Update: {
@@ -443,6 +445,7 @@ export interface Database {
           total_workouts?: number | null;
           is_premium?: boolean;
           is_active?: boolean;
+          price?: number;
           created_at?: string;
         };
         Relationships: [];
@@ -1176,6 +1179,36 @@ export interface Database {
           product_price?: number;
           quantity?: number;
           subtotal?: number;
+        };
+        Relationships: [];
+      };
+      user_program_purchases: {
+        Row: {
+          id: string;
+          user_id: string;
+          program_id: string;
+          amount: number;
+          currency: string;
+          stripe_payment_intent_id: string | null;
+          purchased_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          program_id: string;
+          amount: number;
+          currency?: string;
+          stripe_payment_intent_id?: string | null;
+          purchased_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          program_id?: string;
+          amount?: number;
+          currency?: string;
+          stripe_payment_intent_id?: string | null;
+          purchased_at?: string;
         };
         Relationships: [];
       };

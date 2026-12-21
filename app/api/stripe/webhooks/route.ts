@@ -126,12 +126,44 @@ export async function POST(request: NextRequest) {
       case "checkout.session.async_payment_succeeded": {
         const session = event.data.object as Stripe.Checkout.Session;
 
-        // Shop (one-time payment) checkout on web. payment_status can be
-        // "unpaid" on completed for async methods — those get fulfilled by
-        // the later async_payment_succeeded event.
+        // One-time payments on web. payment_status can be "unpaid" on
+        // completed for async methods — those get fulfilled by the later
+        // async_payment_succeeded event.
         if (session.mode === "payment") {
+          if (session.payment_status !== "paid") break;
+
+          // Paid program purchase
+          if (
+            session.metadata?.purchase_type === "program" &&
+            session.metadata.program_id &&
+            session.metadata.user_id
+          ) {
+            const { error } = await supabase
+              .from("user_program_purchases")
+              .upsert(
+                {
+                  user_id: session.metadata.user_id,
+                  program_id: session.metadata.program_id,
+                  amount: (session.amount_total ?? 0) / 100,
+                  currency: session.currency ?? "eur",
+                  stripe_payment_intent_id:
+                    (session.payment_intent as string | null) ?? null,
+                },
+                { onConflict: "user_id,program_id" }
+              );
+            if (error) {
+              console.error("Failed to record program purchase:", error);
+            } else {
+              console.log(
+                `Program ${session.metadata.program_id} purchased by ${session.metadata.user_id}`
+              );
+            }
+            break;
+          }
+
+          // Shop order
           const orderId = session.metadata?.order_id;
-          if (orderId && session.payment_status === "paid") {
+          if (orderId) {
             await supabase
               .from("orders")
               .update({
