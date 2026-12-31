@@ -22,6 +22,7 @@ import {
   Bell,
   ShoppingBag,
   CreditCard,
+  BadgePercent,
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -130,6 +131,12 @@ const navItems: NavItem[] = [
     title: "Subscriptions",
     href: "/subscriptions",
     icon: CreditCard,
+    roles: ["admin"],
+  },
+  {
+    title: "Promo Codes",
+    href: "/promo-codes",
+    icon: BadgePercent,
     roles: ["admin"],
   },
   {
