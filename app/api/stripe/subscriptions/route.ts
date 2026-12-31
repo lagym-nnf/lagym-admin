@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe/client";
 import { createServiceRoleClient } from "@/lib/supabase/server";
+import { findActivePromotionCode, isMonthlyPlan } from "@/lib/stripe/promo";
 
 export async function POST(request: NextRequest) {
   try {
@@ -29,10 +30,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { planId, successUrl, cancelUrl } = body as {
+    const { planId, successUrl, cancelUrl, promotionCode } = body as {
       planId: string;
       successUrl: string;
       cancelUrl: string;
+      promotionCode?: string;
     };
 
     if (!planId) {
@@ -45,7 +47,7 @@ export async function POST(request: NextRequest) {
     // Get the plan from database
     const { data: plan, error: planError } = await supabase
       .from("subscription_plans")
-      .select("id, name, stripe_price_id, price, interval")
+      .select("id, name, stripe_price_id, price, interval, interval_count")
       .eq("id", planId)
       .eq("is_active", true)
       .single();
@@ -87,6 +89,27 @@ export async function POST(request: NextRequest) {
         .eq("id", user.id);
     }
 
+    // Discount codes are restricted to the monthly plan (business rule:
+    // first-month discount on the 1-month membership only). "First month
+    // only" itself comes from creating coupons with duration=once.
+    let promoId: string | undefined;
+    if (promotionCode) {
+      if (!isMonthlyPlan(plan)) {
+        return NextResponse.json(
+          { error: "Kod vrijedi samo za mjesečnu članarinu." },
+          { status: 400 }
+        );
+      }
+      const promo = await findActivePromotionCode(promotionCode);
+      if (!promo) {
+        return NextResponse.json(
+          { error: "Kod nije važeći ili je istekao." },
+          { status: 400 }
+        );
+      }
+      promoId = promo.id;
+    }
+
     // Only first-time subscribers get the free trial — a returning
     // customer who canceled earlier would otherwise re-trial forever.
     const { data: priorSubscription } = await supabase
@@ -122,7 +145,10 @@ export async function POST(request: NextRequest) {
           plan_id: plan.id,
         },
       },
-      allow_promotion_codes: true,
+      // Discount codes are applied through the app's own field (validated
+      // above, monthly plan only) — Checkout's built-in promo field stays
+      // off so codes can't be redeemed on other plans.
+      ...(promoId ? { discounts: [{ promotion_code: promoId }] } : {}),
     });
 
     return NextResponse.json({
